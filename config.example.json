@@ -1,0 +1,62 @@
+{
+  "station": {
+    "name": "Troyan",
+    "latitude_deg": 42.89,
+    "longitude_deg": 24.71,
+    "elevation_m": 400,
+    "timezone": "Europe/Sofia"
+  },
+  "sdr": {
+    "serial": null,
+    "lna_state": 2,
+    "agc": true,
+    "agc_setpoint_dbfs": -30,
+    "if_gain_reduction_db": 40,
+    "bias_t": false,
+    "rf_notch": false,
+    "dab_notch": false,
+    "ppm": 0.0,
+    "lo_offset_hz": 50000,
+    "fm_deemphasis_us": 530
+  },
+  "band": {
+    "downlink_ranges_mhz": [[144.0, 146.0]]
+  },
+  "passes": {
+    "min_elevation_deg": 30,
+    "horizon_hours": 48,
+    "overlap_rule": "max_elevation",
+    "prestart_s": 20
+  },
+  "doppler": {
+    "FM":  {"interval_s": 1.0, "threshold_hz": 50},
+    "AM":  {"interval_s": 1.0, "threshold_hz": 50},
+    "SSB": {"interval_s": 0.5, "threshold_hz": 10},
+    "CW":  {"interval_s": 0.5, "threshold_hz": 10}
+  },
+  "data": {
+    "refresh_hours": 24,
+    "retry_minutes": 60,
+    "max_age_days": 3,
+    "max_age_days_narrow": 1.5,
+    "activity_hours": 24,
+    "amsat_aliases": {}
+  },
+  "selection": {
+    "auto_count": 7
+  },
+  "satellites": {
+    "overrides": [
+      {"norad_id": 25544, "name": "ISS", "frequency_hz": 145800000, "mode": "FM", "enabled": true}
+    ]
+  },
+  "recording": {
+    "dir": "recordings",
+    "save_iq": false,
+    "keep_days": null
+  },
+  "log": {
+    "dir": "logs",
+    "level": "INFO"
+  }
+}

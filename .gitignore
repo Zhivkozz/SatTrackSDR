@@ -1,0 +1,23 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+
+# Локални настройки (COM порт, координати) — шаблонът е config.example.json
+config.json
+
+# Големи или временни файлове (FR-55)
+recordings/
+cache/
+logs/
+*.tmp
+
+# Флаг за пауза (FR-35)
+data/PAUSE
+
+# Данни, които програмата създава сама: дневник на преминаванията и текущ списък
+data/passes/
+data/index.json
+data/satellites.json
