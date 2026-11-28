@@ -736,7 +736,7 @@ class App:
             self.sat_tree.insert("", "end", iid=str(s.norad_id), tags=(() if s.enabled else ("off",)), values=(
                 "✓" if s.enabled else "—", s.norad_id, s.name, f"{fmt_mhz(s.frequency_hz)}", s.mode,
                 "-" if s.activity is None else s.activity,
-                "ръчен" if s.source == "manual" else "авто", s.transmitter or ""))
+                {"manual": "ръчен", "weather": "метео"}.get(s.source, "авто"), s.transmitter or ""))
         on = sum(1 for s in sel if s.enabled)
         upd = data.get("updated")
         when = f", обновен {self.local(datetime.fromisoformat(upd), '%d.%m %H:%M')}" if upd else ""
@@ -789,6 +789,8 @@ class App:
         ttk.Button(bar, text="Следващ сигнал ⏭", command=lambda: self.jump_signal(1)).pack(side="left", padx=4)
         self.btn_sstv = ttk.Button(bar, text="🖼 SSTV", command=self.show_sstv)
         self.btn_sstv.pack(side="left", padx=(12, 4))
+        self.btn_lrpt = ttk.Button(bar, text="🛰 LRPT", command=self.show_lrpt)
+        self.btn_lrpt.pack(side="left", padx=4)
         ttk.Button(bar, text="Отвори в плейър", command=self.open_player).pack(side="left", padx=(12, 4))
         ttk.Button(bar, text="Папка", command=self.open_folder).pack(side="left", padx=4)
         ttk.Button(bar, text="⟳ Обнови", command=self.refresh_records).pack(side="right")
@@ -1055,6 +1057,115 @@ class App:
             messagebox.showinfo("SatTrack SDR", "В този запис не е открито SSTV изображение (Robot36).")
             return
         self.open_sstv_viewer(rec, res["images"])
+
+    # --- Meteor LRPT ---
+    def show_lrpt(self) -> None:
+        """Decode the selected Meteor pass (once; it takes minutes) and show the pictures."""
+        from sattrack_sdr import lrpt
+        f = self._selected_file()
+        if not f:
+            messagebox.showinfo("SatTrack SDR", "Изберете запис от списъка.")
+            return
+        rec = self._selected_record() or {}
+        old = rec.get("lrpt") or {}
+        iq = self.cfg.path(rec["iq_file"]) if rec.get("iq_file") else None
+        have_pngs = old.get("images") and all(self.cfg.path(i["file"]).exists() for i in old["images"])
+        if old.get("version") == lrpt.VERSION and (have_pngs or not old.get("images")) and (
+                not iq or not iq.exists() or old.get("iq_size") == iq.stat().st_size):
+            self._lrpt_result(rec, old)
+            return
+        if rec.get("mode") != "LRPT" or not iq or not iq.exists():
+            messagebox.showinfo("SatTrack SDR", "LRPT снимки има само в записите на Meteor (режим LRPT) "
+                                "с IQ файл.")
+            return
+        if rec.get("status") == "in_progress":
+            messagebox.showinfo("SatTrack SDR", "Записът още тече. Декодирането е възможно след края му.")
+            return
+        self.btn_lrpt.state(["disabled"])
+        self.btn_lrpt.configure(text="Декодиране…")
+
+        def done(res, err):
+            self.btn_lrpt.state(["!disabled"])
+            self.btn_lrpt.configure(text="🛰 LRPT")
+            if err:
+                messagebox.showerror("SatTrack SDR", f"LRPT декодирането не успя: {err}")
+            elif res is not None:
+                self._lrpt_result(read_json(self.cfg.data_dir / f, {}) or rec, res)
+
+        self.bg(f"lrpt:{f}", lambda: lrpt.decode_record(self.cfg, self.cfg.data_dir / f), done)
+
+    def _lrpt_result(self, rec: dict, res: dict) -> None:
+        if not res.get("images"):
+            st = res.get("stats") or {}
+            messagebox.showinfo("SatTrack SDR", "В този запис не е получено изображение от Meteor.\n"
+                                f"Намерени кадри: {st.get('sync_frames', 0)}, без грешка: {st.get('frames_ok', 0)}.")
+            return
+        self.open_lrpt_viewer(rec, res)
+
+    def open_lrpt_viewer(self, rec: dict, res: dict) -> tk.Toplevel:
+        win = tk.Toplevel(self.root)
+        sat = (rec.get("satellite") or {}).get("name", "")
+        when = (rec.get("start") or "")[:16].replace("T", " ")
+        win.title(f"LRPT — {sat}, {when}")
+        set_window_icon(win)
+        side = ttk.Frame(win, padding=8)
+        side.pack(side="left", fill="y")
+        main = ttk.Frame(win, padding=8)
+        main.pack(side="left", fill="both", expand=True)
+        top = ttk.Frame(main)
+        top.pack(fill="x")
+        caption = ttk.Label(top, font=FONT_BOLD)
+        caption.pack(side="left")
+        zoom = tk.StringVar(value="1:2")
+        st = res.get("stats") or {}
+        ttk.Label(main, text=f"Кадри: {st.get('frames_ok', 0)} без грешка от {st.get('sync_frames', 0)} намерени, "
+                             f"пакети: {st.get('packets', 0)}", foreground="gray").pack(anchor="w")
+        box = ttk.Frame(main)
+        box.pack(fill="both", expand=True, pady=(6, 0))
+        canvas = tk.Canvas(box, width=800, height=620, background="black", highlightthickness=0)
+        vs = ttk.Scrollbar(box, orient="vertical", command=canvas.yview)
+        hs = ttk.Scrollbar(box, orient="horizontal", command=canvas.xview)
+        canvas.configure(yscrollcommand=vs.set, xscrollcommand=hs.set)
+        vs.pack(side="right", fill="y")
+        hs.pack(side="bottom", fill="x")
+        canvas.pack(side="left", fill="both", expand=True)
+        canvas.bind("<MouseWheel>", lambda e: canvas.yview_scroll(-1 if e.delta > 0 else 1, "units"))
+        win.photos = []
+        images = []
+        for im in res["images"]:
+            try:
+                ph = tk.PhotoImage(file=str(self.cfg.path(im["file"])))
+            except tk.TclError as e:
+                log.warning("LRPT изображение %s: %s", im["file"], e)
+                continue
+            win.photos.append({"1:1": ph, "1:2": ph.subsample(2), "thumb": ph.subsample(8)})
+            images.append(im)
+        if not win.photos:
+            win.destroy()
+            messagebox.showerror("SatTrack SDR", "Изображенията не могат да се отворят.")
+            return win
+        current = {"i": 0}
+
+        def select(i: int) -> None:
+            current["i"] = i
+            ph = win.photos[i][zoom.get()]
+            canvas.delete("all")
+            canvas.create_image(0, 0, image=ph, anchor="nw")
+            canvas.configure(scrollregion=(0, 0, ph.width(), ph.height()))
+            caption.configure(text=f"{images[i]['mode']} · {images[i].get('rows', 0)} реда")
+
+        for i, im in enumerate(images):
+            ttk.Button(side, image=win.photos[i]["thumb"], text=im["mode"], compound="top",
+                       command=lambda i=i: select(i)).pack(pady=(0, 6))
+        ttk.Radiobutton(top, text="1:2", value="1:2", variable=zoom,
+                        command=lambda: select(current["i"])).pack(side="right")
+        ttk.Radiobutton(top, text="1:1", value="1:1", variable=zoom,
+                        command=lambda: select(current["i"])).pack(side="right", padx=4)
+        ttk.Button(top, text="Папка", command=self.open_folder).pack(side="right", padx=8)
+        ttk.Button(top, text="Отвори файла",
+                   command=lambda: os.startfile(self.cfg.path(images[current["i"]]["file"]))).pack(side="right")  # type: ignore[attr-defined]
+        select(0)
+        return win
 
     def open_sstv_viewer(self, rec: dict, images: list[dict]) -> tk.Toplevel:
         win = tk.Toplevel(self.root)

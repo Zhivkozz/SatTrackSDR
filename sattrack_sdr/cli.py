@@ -23,7 +23,9 @@ def _store(cfg):
 def cmd_update(cfg, args) -> int:
     store = _store(cfg)
     rep = store.refresh()
-    for k in ("tle", "transmitters", "activity"):
+    for k in ("tle", "weather_tle", "transmitters", "activity"):
+        if k not in rep.ok:
+            continue
         st = "OK" if rep.ok.get(k) else f"ГРЕШКА: {rep.errors.get(k)}"
         age = store.age_days(k)
         print(f"  {k:13} {st}" + (f"  (възраст {age * 24:.1f} ч)" if age is not None else ""))
@@ -153,6 +155,41 @@ def cmd_gui(cfg, args) -> int:
     return gui_main(["--config", str(cfg.source)] if cfg.source else [])
 
 
+def cmd_lrpt(cfg, args) -> int:
+    """Decode Meteor LRPT pictures from a pass record (.json) or an IQ recording (.wav)."""
+    from pathlib import Path
+
+    from sattrack_sdr import lrpt
+    from sattrack_sdr.sstv import write_png
+    p = Path(args.path)
+    if not p.exists():
+        print(f"Няма такъв файл: {p}", file=sys.stderr)
+        return 2
+    if p.suffix.lower() == ".json":
+        res = lrpt.decode_record(cfg, p, force=args.force)
+        if res is None:
+            print("Записът няма завършен IQ файл за декодиране.", file=sys.stderr)
+            return 1
+        files = [i["file"] for i in res["images"]]
+        st = res.get("stats", {})
+    else:
+        r = lrpt.decode_iq(p)
+        stem = p.stem[:-3] if p.stem.endswith("_iq") else p.stem
+        files = []
+        if (rgb := r.composite()) is not None:
+            files.append(str(write_png(p.with_name(f"{stem}_lrpt_221.png"), rgb)))
+        for apid, img in sorted(r.channels.items()):
+            files.append(str(write_png(p.with_name(f"{stem}_lrpt_ch{apid - 63}.png"), img)))
+        st = r.stats.as_dict()
+    print(f"Кадри: {st.get('sync_frames', 0)} намерени, {st.get('frames_ok', 0)} без грешка; "
+          f"пакети: {st.get('packets', 0)}")
+    for f in files:
+        print(f"  {f}")
+    if not files:
+        print("Не е получено изображение.")
+    return 0 if files else 1
+
+
 def cmd_rebuild_index(cfg, args) -> int:
     from sattrack_sdr.passlog import PassLog
     n = PassLog(cfg).rebuild_index()
@@ -197,6 +234,10 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("pause", help="пауза на автоматиката (FR-35)").set_defaults(fn=cmd_pause)
     sub.add_parser("resume", help="край на паузата").set_defaults(fn=cmd_resume)
     sub.add_parser("rebuild-index", help="възстановява data/index.json").set_defaults(fn=cmd_rebuild_index)
+    p = sub.add_parser("lrpt", help="декодира снимки от Meteor (LRPT) от запис")
+    p.add_argument("path", help="JSON на преминаване (data/passes/...) или IQ запис (*_iq.wav, 288 kS/s)")
+    p.add_argument("--force", action="store_true", help="декодира отново, дори ако вече е декодиран")
+    p.set_defaults(fn=cmd_lrpt)
     sub.add_parser("gui", help="графичен интерфейс").set_defaults(fn=cmd_gui)
     return ap
 

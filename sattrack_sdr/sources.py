@@ -2,6 +2,7 @@
 
 Кеш файлове в cache/:
   amateur.tle         - TLE от CelesTrak
+  weather.tle         - TLE на метеорологичните сателити (weather.satellites)
   transmitters.json   - предаватели от SatNOGS DB
   activity.json       - брой доклади „чут“ в AMSAT status за последните часове
   meta.json           - кога и откъде е изтеглено всяко
@@ -54,6 +55,10 @@ class DataStore:
     @property
     def tle_path(self) -> Path:
         return self.cache / "amateur.tle"
+
+    @property
+    def weather_tle_path(self) -> Path:
+        return self.cache / "weather.tle"
 
     @property
     def tx_path(self) -> Path:
@@ -130,6 +135,8 @@ class DataStore:
                 log.warning("Неуспешно обновяване на %s: %s. Ползва се кешът.", key, e)
 
         attempt("tle", self._refresh_tle)
+        if self._weather_norads():
+            attempt("weather_tle", self._refresh_weather_tle)
         attempt("transmitters", self._refresh_transmitters)
         if candidates_norad is None:
             from sattrack_sdr.catalog import candidates, tle_names
@@ -147,6 +154,22 @@ class DataStore:
         atomic_write_text(self.tle_path, text)
         self._mark("tle", url)
         log.info("TLE обновени: %d обекта", text.count("\n1 ") + text.startswith("1 "))
+
+    def _weather_norads(self) -> list[int]:
+        return [s["norad_id"] for s in self.cfg.raw.get("weather", {}).get("satellites") or []]
+
+    def _refresh_weather_tle(self) -> None:
+        """Weather satellites are not in the amateur group: one CelesTrak query each."""
+        url = self.cfg.raw["weather"]["tle_url"]
+        parts = []
+        for norad in self._weather_norads():
+            text = self._get(url.format(norad=norad)).text.strip()
+            if "\n1 " not in "\n" + text:
+                raise ValueError(f"няма TLE за NORAD {norad}")
+            parts.append(text)
+        atomic_write_text(self.weather_tle_path, "\n".join(parts) + "\n")
+        self._mark("weather_tle", url)
+        log.info("TLE на метеорологичните сателити: %d", len(parts))
 
     def _refresh_transmitters(self) -> None:
         url = self.d["satnogs_transmitters_url"]
@@ -218,7 +241,11 @@ class DataStore:
         return {int(k): v for k, v in d.get("matches", {}).items()}
 
     def load_tle_text(self) -> str:
-        try:
-            return self.tle_path.read_text(encoding="utf-8")
-        except FileNotFoundError:
-            return ""
+        """Amateur TLE plus the weather satellites' TLE."""
+        out = []
+        for p in (self.tle_path, self.weather_tle_path):
+            try:
+                out.append(p.read_text(encoding="utf-8"))
+            except FileNotFoundError:
+                pass
+        return "\n".join(t.rstrip("\n") for t in out) + ("\n" if out else "")

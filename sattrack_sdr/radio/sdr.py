@@ -36,6 +36,7 @@ class SdrReceiver(Radio):
         self.cw_pitch = 700
         self.lo_hz = float(self.freq + lo_offset_hz)
         self.dropped = 0
+        self.wideband_iq = False         # LRPT: the IQ sinks get the full 288 kS/s band
         self._iq_sinks: list = []
         self._lock = threading.Lock()
         self._q: queue.Queue = queue.Queue(maxsize=400)
@@ -60,12 +61,23 @@ class SdrReceiver(Radio):
     def _update_nco(self) -> None:
         self.nco.freq_hz = self.freq - self.lo_hz
 
+    def _offset(self) -> int:
+        """LO offset from the satellite. A wideband LRPT signal (+-60 kHz) does not fit
+        beside the DC spike in the 200 kHz IF band, so the LO sits on it (the API
+        removes the DC offset)."""
+        return 0 if self.wideband_iq else self.lo_offset_hz
+
+    @property
+    def iq_rate(self) -> int:
+        return dsp.IQ_RATE if self.wideband_iq else dsp.AUDIO_RATE
+
     def process_iq(self, iq: np.ndarray) -> np.ndarray:
         """One block of raw IQ (at dsp.IQ_RATE) -> audio in [-1, 1]. Also feeds the sinks."""
         with self._lock:
             n = dsp.ChannelMeter.NFFT
             self._tail = np.concatenate([self._tail, iq])[-n:]
-            base = self.stage1.process(self.nco.mix(iq))
+            mixed = self.nco.mix(iq)
+            base = self.stage1.process(mixed)
             audio = self.demod.process(base)
             now = time.monotonic()
             if now >= self._next_meter and len(self._tail) >= n:
@@ -75,10 +87,11 @@ class SdrReceiver(Radio):
                     self._level = lvl
         if self._sinks:
             self._emit_audio(dsp.to_int16(audio))
-        if self._iq_sinks and len(base):
-            st = np.empty(2 * len(base), np.float32)
-            st[0::2], st[1::2] = base.real, base.imag
-            pcm = dsp.to_int16(st * 4)       # stage-1 output is well below full scale
+        iq_out = mixed if self.wideband_iq else base
+        if self._iq_sinks and len(iq_out):
+            st = np.empty(2 * len(iq_out), np.float32)
+            st[0::2], st[1::2] = iq_out.real, iq_out.imag
+            pcm = dsp.to_int16(st * 4)       # the AGC keeps the IQ well below full scale
             for fn in list(self._iq_sinks):
                 fn(pcm)
         return audio
@@ -92,7 +105,7 @@ class SdrReceiver(Radio):
     def open(self) -> None:
         if self._running:
             return
-        self.lo_hz = float(self.freq + self.lo_offset_hz)
+        self.lo_hz = float(self.freq + self._offset())
         with self._lock:
             self._reset_chain()
         self._q = queue.Queue(maxsize=400)
@@ -161,8 +174,8 @@ class SdrReceiver(Radio):
             raise ValueError(f"Честота {hz} Hz е извън обхвата на RSP1B")
         with self._lock:
             self.freq = hz
-            if abs((hz - self.lo_hz) + self.lo_offset_hz) > RETUNE_HZ:
-                new_lo = float(hz + self.lo_offset_hz)
+            if abs((hz - self.lo_hz) + self._offset()) > RETUNE_HZ:
+                new_lo = float(hz + self._offset())
                 if self._running:
                     self.source.retune(new_lo)
                     log.info("SDR: LO преместен на %.3f MHz", new_lo / 1e6)
@@ -178,6 +191,7 @@ class SdrReceiver(Radio):
             raise ValueError(f"Непознат режим {mode!r}")
         with self._lock:
             self.mode = mode.upper()
+            self.wideband_iq = self.mode == "LRPT"
             self._make_demod()
 
     def set_narrow(self, narrow: bool) -> None:

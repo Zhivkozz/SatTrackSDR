@@ -377,6 +377,27 @@ class Scheduler:
         path = self.passlog.write(stem, record)
         log.info("=== Край на %s (%s): %s ===", s.name, status, path.name)
         self.cleanup_recordings()
+        self._decode_after_pass(path, record)
+
+    def _decode_after_pass(self, path: Path, record: dict) -> None:
+        """Meteor LRPT: decode the pictures in a separate low-priority process, so the
+        work (minutes for a whole pass) never slows down the next recording."""
+        if (self.dry_run or record.get("mode") != "LRPT" or not record.get("iq_file")
+                or not self.cfg.raw.get("weather", {}).get("auto_decode")):
+            return
+        import subprocess
+        import sys
+        cmd = [sys.executable, "-m", "sattrack_sdr"]
+        if self.cfg.source:
+            cmd += ["--config", str(self.cfg.source)]
+        cmd += ["lrpt", str(path)]
+        flags = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        try:
+            subprocess.Popen(cmd, cwd=str(self.cfg.base_dir), creationflags=flags,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            log.info("LRPT декодирането на %s започна във фонов процес", path.name)
+        except OSError as e:
+            log.warning("LRPT декодирането не стартира: %s", e)
 
     def _release_radio(self, record: dict | None = None) -> None:
         """Stop streaming and free the RSP for other programs between passes."""

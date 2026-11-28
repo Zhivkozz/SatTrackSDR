@@ -210,16 +210,18 @@ def decode_file(path: Path, min_lines: int = 40) -> list[Image]:
 
 # ---------------------------------------------------------------- PNG output
 def write_png(path: Path, rgb: np.ndarray, scale: int = 1) -> Path:
-    """Write an RGB uint8 image as PNG (no Pillow needed; Tk can show it)."""
+    """Write an RGB (h, w, 3) or grey (h, w) uint8 image as PNG (no Pillow needed; Tk can show it)."""
     if scale > 1:
         rgb = rgb.repeat(scale, axis=0).repeat(scale, axis=1)
-    h, w, _ = rgb.shape
+    h, w = rgb.shape[:2]
+    color = 0 if rgb.ndim == 2 else 2
+    rgb = np.ascontiguousarray(rgb, np.uint8)
     raw = b"".join(b"\x00" + rgb[y].tobytes() for y in range(h))
 
     def chunk(tag: bytes, data: bytes) -> bytes:
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
 
-    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, color, 0, 0, 0))
     png += chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b"")
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     Path(path).write_bytes(png)

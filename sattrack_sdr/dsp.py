@@ -26,9 +26,14 @@ AUDIO_RATE = IQ_RATE // CHANNEL_DECIMATION      # 48 kHz
 # Audio passbands per mode (Hz). "narrow" is used when the satellite asks for the
 # narrow filter (FR-04). FM values are the one-sided channel width before the
 # discriminator; the rest are the audio passband edges.
-FM_CHANNEL_HZ = {"FM": (8000, 6000), "FM-N": (5500, 4500), "DATA-FM": (8000, 6000)}
-FM_AUDIO_HZ = {"FM": 5000, "FM-N": 5000, "DATA-FM": 8000}
-FM_DEVIATION_HZ = {"FM": 5000, "FM-N": 2500, "DATA-FM": 3500}
+FM_CHANNEL_HZ = {"FM": (8000, 6000), "FM-N": (5500, 4500), "DATA-FM": (8000, 6000),
+                 "LRPT": (15000, 15000)}
+FM_AUDIO_HZ = {"FM": 5000, "FM-N": 5000, "DATA-FM": 8000, "LRPT": 8000}
+FM_DEVIATION_HZ = {"FM": 5000, "FM-N": 2500, "DATA-FM": 3500, "LRPT": 20000}
+# Meteor LRPT (QPSK 72 ksym/s) is decoded from the wideband IQ recording; the audio
+# is only a monitor (FM discriminator of the centre of the signal).
+LRPT_HALF_BW_HZ = 60_000
+FLAT_FM = ("DATA-FM", "LRPT")
 AM_CHANNEL_HZ = {"AM": (5000, 3000), "AM-N": (3000, 2200)}
 SSB_PASSBAND_HZ = {"normal": (300, 2700), "narrow": (300, 2100)}
 DATA_PASSBAND_HZ = {"normal": (200, 2900), "narrow": (300, 2400)}
@@ -179,13 +184,15 @@ class Demodulator:
             self.passband = (-ch, ch)
             self.scale = 1.0 / (2 * np.pi * FM_DEVIATION_HZ[self.mode] / fs)
             self.audio_fir = StreamFir(lowpass_taps(FM_AUDIO_HZ[self.mode], fs, 1500))
-            if fm_deemphasis_us and self.mode != "DATA-FM":
+            if fm_deemphasis_us and self.mode not in FLAT_FM:
                 self.deemph = StreamFir(deemphasis_taps(fm_deemphasis_us, fs))
                 # keep a 1 kHz tone at the same level as without de-emphasis
                 t = fm_deemphasis_us * 1e-6
                 self.scale *= math.sqrt(1 + (2 * np.pi * 1000 * t) ** 2)
             self._prev = np.complex64(0)
             self.out_gain = 0.5
+            if self.mode == "LRPT":
+                self.passband = (-LRPT_HALF_BW_HZ, LRPT_HALF_BW_HZ)     # for the SNR meter
         elif self.kind == "am":
             ch = AM_CHANNEL_HZ[self.mode][w]
             self.chan = StreamFir(lowpass_taps(ch, fs, 800))

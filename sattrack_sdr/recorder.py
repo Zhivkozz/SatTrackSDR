@@ -58,6 +58,8 @@ class SdrRecorder:
 
     With save_iq the Doppler-corrected baseband is also kept next to it as
     `<name>_iq.wav` (48 kS/s, stereo I/Q) for later decoding in other programs.
+    In LRPT mode the IQ file is always written, with the full 288 kS/s band:
+    the pictures are decoded from it.
     """
 
     used_path = "sdr"
@@ -75,10 +77,14 @@ class SdrRecorder:
         self.path = path
         self._audio = _WavWriter(path, 1, AUDIO_RATE)
         self.radio.add_audio_sink(self._audio.put)
-        if self.save_iq and hasattr(self.radio, "add_iq_sink"):
+        self.iq_path = None
+        wide = getattr(self.radio, "wideband_iq", False)
+        if (self.save_iq or wide) and hasattr(self.radio, "add_iq_sink"):
+            rate = getattr(self.radio, "iq_rate", AUDIO_RATE)
             self.iq_path = path.with_name(path.stem + "_iq.wav")
-            self._iq = _WavWriter(self.iq_path, 2, AUDIO_RATE)
+            self._iq = _WavWriter(self.iq_path, 2, rate)
             self.radio.add_iq_sink(self._iq.put)
+            log.info("IQ запис (%d S/s): %s", rate, self.iq_path.name)
         log.info("Запис (SDR, %d Hz): %s", AUDIO_RATE, path)
 
     def stop(self) -> None:

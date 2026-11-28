@@ -56,7 +56,7 @@ def pump(app, seconds=3.0):
 def test_gui_builds_and_shows_data(app):
     pump(app)
     assert len(app.nb.tabs()) == 5
-    assert app.sat_tree.get_children() == ("25544",)
+    assert app.sat_tree.get_children() == ("59051", "25544")      # Meteor-M2 4 (weather) + ISS
     assert app.state() == "stopped"
     app._update_status()
     assert "спряна" in app.state_lbl.cget("text")
@@ -160,3 +160,31 @@ def test_gui_toggle_satellite_persists(app, cfg):
     iss = next(o for o in data["satellites"]["overrides"] if o["norad_id"] == 25544)
     assert iss["enabled"] is False
     assert app.sat_tree.set("25544", "on") == "—"
+
+
+def test_gui_lrpt_decodes_and_shows(app, cfg, monkeypatch):
+    from test_lrpt import make_recording
+    from sattrack_sdr.passlog import PassLog
+    cfg.path("recordings").mkdir(parents=True, exist_ok=True)
+    make_recording(cfg.path("recordings/m_iq.wav"), rows=5)
+    PassLog(cfg).write("2026-11-28T09-40_METEOR-M2_4", {
+        "status": "complete", "mode": "LRPT", "satellite": {"name": "METEOR-M2 4", "norad_id": 59051},
+        "start": "2026-11-28T09:40:00+02:00", "audio_file": None, "iq_file": "recordings/m_iq.wav"})
+    shown = []
+    real = app.open_lrpt_viewer
+    monkeypatch.setattr(app, "open_lrpt_viewer", lambda rec, res: shown.append(real(rec, res)))
+    app.refresh_records()
+    app.rec_tree.selection_set("0")
+    app._on_rec_select()
+    app.show_lrpt()
+    end = time.time() + 60
+    while not shown and time.time() < end:
+        app.root.update()
+        time.sleep(0.02)
+    assert shown, "viewer did not open"
+    win = shown[0]
+    assert len(win.photos) == 4 and win.photos[0]["1:1"].width() == 1568
+    win.destroy()
+    app.show_lrpt()                    # second time: from the cache
+    assert len(shown) == 2
+    shown[1].destroy()

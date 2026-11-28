@@ -10,7 +10,8 @@ from typing import Any
 
 # Modes the software demodulator knows (sattrack_sdr.dsp).
 MODES = ("FM", "FM-N", "AM", "AM-N", "USB", "LSB", "CW", "CW-L",
-         "DATA-FM", "DATA-USB", "DATA-LSB")
+         "DATA-FM", "DATA-USB", "DATA-LSB", "LRPT")
+DOPPLER_FAMILIES = ("FM", "AM", "SSB", "CW", "LRPT")
 
 DEFAULTS: dict[str, Any] = {
     "station": {
@@ -54,6 +55,8 @@ DEFAULTS: dict[str, Any] = {
         "AM": {"interval_s": 1.0, "threshold_hz": 50},
         "SSB": {"interval_s": 0.5, "threshold_hz": 10},
         "CW": {"interval_s": 0.5, "threshold_hz": 10},
+        # Meteor LRPT: small steps keep the QPSK carrier easy to follow
+        "LRPT": {"interval_s": 0.25, "threshold_hz": 10},
     },
     "data": {
         "data_dir": "data",
@@ -81,6 +84,17 @@ DEFAULTS: dict[str, Any] = {
         # Пример: {"norad_id": 25544, "name": "ISS", "frequency_hz": 145800000,
         #          "mode": "FM", "filter": "normal", "cw_pitch_hz": null, "enabled": true}
         "overrides": [],
+    },
+    "weather": {
+        # Weather satellites outside the amateur list. Their TLE come from
+        # tle_url (one request per satellite); they are recorded as 288 kS/s IQ
+        # and decoded into pictures after the pass (auto_decode).
+        "satellites": [
+            {"norad_id": 59051, "name": "METEOR-M2 4", "frequency_hz": 137900000, "mode": "LRPT",
+             "enabled": True},
+        ],
+        "tle_url": "https://celestrak.org/NORAD/elements/gp.php?CATNR={norad}&FORMAT=tle",
+        "auto_decode": True,
     },
     "recording": {
         "dir": "recordings",
@@ -183,6 +197,8 @@ class Config:
 def mode_family(mode: str) -> str:
     """Група на режима за настройките на доплера."""
     m = mode.upper()
+    if m == "LRPT":
+        return "LRPT"
     if m.startswith("CW"):
         return "CW"
     if m in ("USB", "LSB", "DATA-USB", "DATA-LSB"):
@@ -284,10 +300,22 @@ def validate(raw: dict[str, Any]) -> list[str]:
             isinstance(r, list) and len(r) == 2 and r[0] < r[1] for r in ranges):
         errs.append("band.downlink_ranges_mhz трябва да е списък от двойки [от, до] в MHz")
 
-    for fam in ("FM", "AM", "SSB", "CW"):
+    for fam in DOPPLER_FAMILIES:
         d = raw["doppler"].get(fam)
         if not isinstance(d, dict) or "interval_s" not in d or "threshold_hz" not in d:
             errs.append(f"doppler.{fam} трябва да има interval_s и threshold_hz")
+
+    w = raw.get("weather", {})
+    if not isinstance(w.get("auto_decode"), bool):
+        errs.append("weather.auto_decode трябва да е true или false")
+    if not isinstance(w.get("tle_url"), str) or "{norad}" not in w.get("tle_url", ""):
+        errs.append("weather.tle_url трябва да съдържа {norad}")
+    for i, s in enumerate(w.get("satellites") or []):
+        where = f"weather.satellites[{i}]"
+        if not isinstance(s, dict) or not isinstance(s.get("norad_id"), int)                 or not isinstance(s.get("frequency_hz"), int):
+            errs.append(f"{where}: нужни са цели числа norad_id и frequency_hz")
+        elif s.get("mode", "LRPT") not in MODES:
+            errs.append(f"{where}: непознат режим {s.get('mode')!r}")
 
     for i, s in enumerate(raw["satellites"].get("overrides", [])):
         where = f"satellites.overrides[{i}]"

@@ -95,7 +95,8 @@ class PassLog:
         if rec.get("status") == STATUS_IN_PROGRESS:
             raise ValueError("the pass is still being recorded")
         removed: list[Path] = []
-        files = [rec.get("audio_file"), rec.get("iq_file")] + [i.get("file") for i in (rec.get("sstv") or {}).get("images", [])]
+        files = [rec.get("audio_file"), rec.get("iq_file")] + [
+            i.get("file") for k in ("sstv", "lrpt") for i in (rec.get(k) or {}).get("images", [])]
         for f in filter(None, files):
             fp = self.cfg.path(f)
             if fp.exists():

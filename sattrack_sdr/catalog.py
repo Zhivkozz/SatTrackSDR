@@ -31,7 +31,7 @@ class SatEntry:
     filter: str = "normal"
     cw_pitch_hz: int | None = None
     enabled: bool = True
-    source: str = "auto"            # auto | manual
+    source: str = "auto"            # auto | manual | weather
     transmitter: str | None = None  # описание на предавателя в SatNOGS
     transmitter_uuid: str | None = None
     activity: int | None = None     # доклади „чут“ в AMSAT; None = AMSAT не го следи
@@ -142,9 +142,24 @@ def apply_overrides(auto: list[SatEntry], overrides: list[dict[str, Any]],
     return [by_id[n] for n in order]
 
 
+def weather_entries(cfg, names: dict[int, str], have: set[int]) -> list[SatEntry]:
+    """Weather satellites from config (weather.satellites), outside the amateur bands."""
+    out = []
+    for w in cfg.raw.get("weather", {}).get("satellites") or []:
+        if w["norad_id"] in have:
+            continue
+        mode = w.get("mode", "LRPT")
+        out.append(SatEntry(norad_id=w["norad_id"], name=names.get(w["norad_id"]) or w.get("name") or
+                            f"NORAD {w['norad_id']}", frequency_hz=w["frequency_hz"], mode=mode,
+                            enabled=w.get("enabled", True), source="weather",
+                            transmitter="LRPT 72k QPSK" if mode == "LRPT" else None))
+    return out
+
+
 def build_selection(cfg, transmitters, activity, tle_text) -> list[SatEntry]:
     names = tle_names(tle_text)
     auto = auto_selection(cfg, transmitters, activity, names)
+    auto += weather_entries(cfg, names, {e.norad_id for e in auto})
     return apply_overrides(auto, cfg.section("satellites").get("overrides", []), names)
 
 
