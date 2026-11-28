@@ -73,7 +73,7 @@ def cmd_passes(cfg, args) -> int:
     p = cfg.section("passes")
     min_el = 0.0 if args.all else (args.min_el if args.min_el is not None else p["min_elevation_deg"])
     allp = pred.passes(sel, datetime.now(timezone.utc), args.hours or p["horizon_hours"], min_el)
-    chosen = choose_non_overlapping(allp, p["overlap_rule"], p["prestart_s"])
+    chosen = choose_non_overlapping(allp, p["overlap_rule"], p["prestart_s"], p["priority_norad"])
     print(f"Станция: {cfg.station['name']} ({cfg.station['latitude_deg']}, {cfg.station['longitude_deg']}), "
           f"мин. височина {min_el}°\n")
     print(format_passes(allp, cfg.station["timezone"], chosen))

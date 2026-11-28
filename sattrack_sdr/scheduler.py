@@ -144,7 +144,8 @@ class Scheduler:
         now = self.clock.now()
         allp = self.predictor.passes(self.selection, now, self.p["horizon_hours"],
                                      self.p["min_elevation_deg"])
-        self.schedule = choose_non_overlapping(allp, self.p["overlap_rule"], self.p["prestart_s"])
+        self.schedule = choose_non_overlapping(allp, self.p["overlap_rule"], self.p["prestart_s"],
+                                               self.p["priority_norad"])
         self.schedule_built = now
         self._all_passes = allp
         return self.schedule

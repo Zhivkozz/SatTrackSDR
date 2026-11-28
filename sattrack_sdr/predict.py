@@ -110,15 +110,20 @@ class Predictor:
 
 
 def choose_non_overlapping(passes: list[Pass], rule: str = "max_elevation",
-                           margin_s: float = 0) -> list[Pass]:
-    """FR-31: при припокриване остава преминаването с по-висок приоритет."""
+                           margin_s: float = 0, priority: list[int] | tuple = ()) -> list[Pass]:
+    """FR-31: on overlap the pass with the higher priority stays.
+
+    Satellites listed in `priority` (NORAD ids, most important first) always win
+    over the rest; `rule` decides only among passes of equal rank.
+    """
+    rank = {n: i for i, n in enumerate(priority)}
     keys = {
         "max_elevation": lambda p: (-p.max_elevation_deg, p.aos),
         "first": lambda p: (p.aos,),
         "longest": lambda p: (-p.duration_s, p.aos),
     }
     chosen: list[Pass] = []
-    for p in sorted(passes, key=keys[rule]):
+    for p in sorted(passes, key=lambda p: (rank.get(p.sat.norad_id, len(rank)), *keys[rule](p))):
         if not any(p.overlaps(c, margin_s) for c in chosen):
             chosen.append(p)
     return sorted(chosen, key=lambda p: p.aos)

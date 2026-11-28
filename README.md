@@ -106,6 +106,7 @@ Meteor-M N2-4 (NORAD 59051) е в списъка по подразбиране. 
   - `fm_deemphasis_us`: деемфазис за FM глас (530 µs; 0 = равен звук). DATA-FM винаги е без деемфазис.
 - `band.downlink_ranges_mhz`: разрешени обхвати. RSP1B приема 2 m и 70 cm на един вход. Примерният config включва и двата обхвата (`[144.0, 146.0]` и `[430.0, 440.0]`); махнете 70 cm, ако антената не е за него. Изборът взема по `selection.auto_count` сателита от всеки обхват.
 - `passes`: `min_elevation_deg` (30°), `horizon_hours`, `overlap_rule` (`max_elevation`/`first`/`longest`), `prestart_s`.
+  - `priority_norad`: сателити, които печелят винаги при препокриване, най-важният е първи. По подразбиране `[59051, 57172]` (Meteor-M2 4, UMKA 1). Между останалите решава `overlap_rule`.
 - `doppler.<FM|AM|SSB|CW|LRPT>`: `interval_s` и `threshold_hz`. Пренастройката е цифрова, затова стойностите по подразбиране са малки: 1 s/50 Hz за FM и AM, 0.5 s/10 Hz за SSB и CW, 0.25 s/10 Hz за LRPT.
 - `weather`:
   - `satellites`: метеорологичните сателити извън радиолюбителския списък (`norad_id`, `name`, `frequency_hz`, `mode`, `enabled`). По подразбиране е Meteor-M N2-4 на 137.9 MHz, LRPT.

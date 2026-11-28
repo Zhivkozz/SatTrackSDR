@@ -47,6 +47,9 @@ DEFAULTS: dict[str, Any] = {
         "min_elevation_deg": 30.0,      # FR-12
         "horizon_hours": 48,            # FR-11
         "overlap_rule": "max_elevation",  # FR-31: max_elevation | first | longest
+        # NORAD ids that always win an overlap, most important first
+        # (Meteor-M2 4, UMKA 1); overlap_rule decides among the rest.
+        "priority_norad": [59051, 57172],
         "prestart_s": 20,               # how early the receiver is taken and tuned
     },
     "doppler": {
@@ -285,6 +288,9 @@ def validate(raw: dict[str, Any]) -> list[str]:
             errs.append(f"sdr.{key} трябва да е true или false")
     if not isinstance(raw["recording"].get("save_iq"), bool):
         errs.append("recording.save_iq трябва да е true или false")
+    pr = raw["passes"].get("priority_norad")
+    if not isinstance(pr, list) or not all(isinstance(n, int) and not isinstance(n, bool) for n in pr):
+        errs.append("passes.priority_norad трябва да е списък от NORAD номера (цели числа)")
     if raw["passes"].get("overlap_rule") not in ("max_elevation", "first", "longest"):
         errs.append("passes.overlap_rule трябва да е max_elevation, first или longest")
 

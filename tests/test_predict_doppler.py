@@ -65,6 +65,21 @@ def test_overlap_rule():
     assert choose_non_overlapping([a, b], "first") == [a]
 
 
+def test_priority_satellites_win_overlaps():
+    from dataclasses import replace
+    t = lambda m: datetime(2026, 1, 1, 10, m, tzinfo=timezone.utc)      # noqa: E731
+    meteor, umka = replace(ISS, norad_id=59051, name="METEOR"), replace(ISS, norad_id=57172, name="UMKA")
+    iss = Pass(ISS, t(0), t(5), t(10), 80)
+    met = Pass(meteor, t(8), t(12), t(16), 20)
+    um = Pass(umka, t(14), t(17), t(20), 70)
+    prio = [59051, 57172]
+    assert choose_non_overlapping([iss, met], "max_elevation", priority=prio) == [met]
+    assert choose_non_overlapping([iss, met], "first", priority=prio) == [met]
+    assert choose_non_overlapping([met, um], "max_elevation", priority=prio) == [met]   # list order
+    assert choose_non_overlapping([iss, um], "max_elevation", priority=prio) == [iss, um]  # no overlap
+    assert choose_non_overlapping([iss, met], "max_elevation") == [iss]
+
+
 def test_fmt_mhz():
     from sattrack_sdr.fmt import fmt_mhz
     assert fmt_mhz(145_800_000) == "145,800,00"

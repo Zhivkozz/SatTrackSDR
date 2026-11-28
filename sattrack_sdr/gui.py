@@ -661,7 +661,7 @@ class App:
             p = cfg.section("passes")
             allp = pred.passes(sel, datetime.now(timezone.utc), hours, 0 if show_all else p["min_elevation_deg"])
             eligible = [x for x in allp if x.max_elevation_deg >= p["min_elevation_deg"]]
-            chosen = choose_non_overlapping(eligible, p["overlap_rule"], p["prestart_s"])
+            chosen = choose_non_overlapping(eligible, p["overlap_rule"], p["prestart_s"], p["priority_norad"])
             return pred, allp, chosen
 
         def done(res, err):
