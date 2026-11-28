@@ -85,7 +85,7 @@ sattrack-sdr-gui
   - `ppm`: корекция на опорния генератор.
   - `lo_offset_hz`: отместване на хардуерния LO от сателита (0–70000).
   - `fm_deemphasis_us`: деемфазис за FM глас (530 µs; 0 = равен звук). DATA-FM винаги е без деемфазис.
-- `band.downlink_ranges_mhz`: разрешени обхвати. RSP1B приема 2 m и 70 cm на един вход. За 70 cm добавете `[430.0, 440.0]`, ако антената позволява. Изборът взема по `selection.auto_count` сателита от всеки обхват.
+- `band.downlink_ranges_mhz`: разрешени обхвати. RSP1B приема 2 m и 70 cm на един вход. Примерният config включва и двата обхвата (`[144.0, 146.0]` и `[430.0, 440.0]`); махнете 70 cm, ако антената не е за него. Изборът взема по `selection.auto_count` сателита от всеки обхват.
 - `passes`: `min_elevation_deg` (30°), `horizon_hours`, `overlap_rule` (`max_elevation`/`first`/`longest`), `prestart_s`.
 - `doppler.<FM|AM|SSB|CW>`: `interval_s` и `threshold_hz`. Пренастройката е цифрова, затова стойностите по подразбиране са малки: 1 s/50 Hz за FM и AM, 0.5 s/10 Hz за SSB и CW.
 - `data`, `selection`, `satellites.overrides`: както в SatTrack. Режими: FM, FM-N, AM, AM-N, USB, LSB, CW, CW-L, DATA-FM, DATA-USB, DATA-LSB. Полето `filter: "narrow"` избира тесния филтър.
